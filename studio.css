@@ -67,3 +67,7 @@ html[dir=rtl] h1{line-height:1.05}html[dir=rtl] h1 em{padding-bottom:.13em}html[
 @media(max-width:380px){.brand span{max-width:72px;line-height:1.05}.bar{gap:7px}.lang{padding:4px 9px}.work-head{min-height:130px}.collection-title{max-width:61%}.hero h1{font-size:60px}}
 @media(prefers-reduced-motion:reduce){.satellite span,.mini-palette{transform:rotate(var(--angle))}.hero .photo,.hero .satellite,.hero .stage-halo{transform:none}}
 
+
+.motion-toggle span{display:none}
+@media(min-width:760px){.motion-toggle[data-action="play"]{display:flex;align-items:center;gap:7px;padding-inline:12px;border-radius:24px;color:#d0ff98}.motion-toggle[data-action="play"] span{display:inline;font-size:.8rem;white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){.studio-motion-on .photo{transform:translate(calc(var(--px)*4px),0)}.studio-motion-on .satellite{transform:translate(calc(var(--px)*21px),calc(var(--py)*17px))}}

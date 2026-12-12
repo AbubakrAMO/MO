@@ -5,24 +5,26 @@
   const button = document.querySelector(".motion-toggle");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
-  let paused = false;
-  try { paused = localStorage.getItem("studio-motion") === "paused"; } catch {}
-  const running = () => !paused && !reducedMotion.matches;
+  let preference = null;
+  try { preference = localStorage.getItem("studio-motion"); } catch {}
+  const running = () => preference === "on" || (preference !== "paused" && !reducedMotion.matches);
   let repaint = () => {};
 
   function syncMotion() {
     const arabic = document.documentElement.lang === "ar";
     const enabled = running();
     document.documentElement.classList.toggle("studio-paused", !enabled);
-    button.hidden = reducedMotion.matches;
+    document.documentElement.classList.toggle("studio-motion-on", enabled);
+    button.dataset.action = enabled ? "pause" : "play";
     button.setAttribute("aria-label", arabic ? (enabled ? "إيقاف الحركة" : "تشغيل الحركة") : (enabled ? "Pause motion" : "Play motion"));
     button.title = button.getAttribute("aria-label");
+    button.querySelector("span").textContent = button.title;
     button.querySelector("use").setAttribute("href", enabled ? "#pause-symbol" : "#play-symbol");
     repaint();
   }
   button.addEventListener("click", () => {
-    paused = !paused;
-    try { localStorage.setItem("studio-motion", paused ? "paused" : "on"); } catch {}
+    preference = running() ? "paused" : "on";
+    try { localStorage.setItem("studio-motion", preference); } catch {}
     syncMotion();
   });
   new MutationObserver(syncMotion).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
