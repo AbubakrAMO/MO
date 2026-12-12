@@ -23,27 +23,58 @@ const shine = new IntersectionObserver(entries => {
 function makeButton(text, action) {
   const b = document.createElement("button"); b.type="button"; b.textContent=text; b.addEventListener("click",action); return b;
 }
-function renderProjects(){
-  const list=sets.filter(set => filter==="all" || set.group===filter);
-  const canvas=$("projects"); shine.disconnect(); canvas.replaceChildren();
-  $("work-count").textContent = language==="ar" && list.length===1 ? "مجموعة واحدة" : list.length+" "+words()[list.length===1?"collection":"collections"];
-  for(const item of list){
-    const card=makeButton("",()=>openGallery(item)); card.className="project"; card.setAttribute("aria-haspopup","dialog");
-    card.style.setProperty("--paper",item.color);
-    const cover=document.createElement("span"); cover.className="cover"; cover.setAttribute("aria-hidden","true");
-    for(const idx of [1,2,0]){const image=new Image();image.alt="";image.loading="lazy";image.decoding="async";image.src=artwork(item.pics[idx]);cover.append(image);}
-    const foot=document.createElement("span");foot.className="card-foot";
-    const labels=document.createElement("span"), title=document.createElement("strong"), detail=document.createElement("small"), plus=document.createElement("span");
-    title.textContent=item[language];detail.textContent=item.sub[language==="en"?0:1]+" · "+words().series;
-    plus.textContent="+";plus.className="open-icon";plus.setAttribute("aria-hidden","true");
-    labels.append(title,detail);foot.append(labels,plus);card.append(cover,foot);canvas.append(card);shine.observe(card);
-  }
+const extraArt = [[0,2,"Gold diagnostic vial","أنبوب فحص ذهبي"],[0,6,"Orchid in bloom","زهرة أوركيد متفتحة"],[0,7,"Microscopic study","تكوين مستوحى من الخلية"],[0,9,"Ultrasound portrait","جلسة تصوير بالموجات الصوتية"],[1,47,"Light over the stadium","حلقة ضوء فوق المدرجات"],[1,48,"A campaign inside a globe","حملة داخل كرة زجاجية"],[1,57,"Makkah through the lens","مكة من خلال العدسة"],[2,51,"A property in miniature","مجسّم عقاري مصغّر"],[3,11,"A digital dental appointment","موعد الأسنان الرقمي"],[3,12,"Apple smile","ابتسامة مع تفاحة"],[3,15,"Shield of protection","درع الحماية"],[3,16,"Time for a checkup","الساعة الرملية"],[3,22,"A family visit","زيارة عائلية"],[3,28,"A jewel-box smile","ابتسامة في علبة مجوهرات"],[3,31,"Resting tooth","سنّ يستريح"],[4,42,"The pilgrimage route","خريطة رحلة الحج"],[4,46,"Pilgrimage by road","أسطول الحافلات"],[6,10,"The first consultation","الاستشارة الأولى"],[6,19,"Time to recover","وقت التعافي"],[6,21,"Bridal beauty","إطلالة العروس"],[6,34,"A skincare session","جلسة عناية بالبشرة"],[6,36,"Around the clock","على مدار الساعة"]];
+for (const [collection,id,en,ar] of extraArt) {
+  sets[collection].pics.push(id);
+  sets[collection].alts.push([en,ar]);
 }
+sets[1].group="media"; sets[4].group="travel"; sets[6].group="beauty";
+sets[0].sub=["Clinic campaigns","حملات العيادات"];
+Object.assign(copy.en,{workTitle:"Poster archive",aboutTitle:"Meet Mohamed",years:"Years of experience",designs:"Designs delivered",media:"Media",travel:"Hospitality",beauty:"Beauty",featured:"Featured campaigns",moreArt:"Show more designs",complete:"View finished poster",background:"Ground",colour:"Colour",object:"Subject",type:"Type",scrollCue:"Scroll to build the poster",focusTitle:"Pearl & blush"});
+Object.assign(copy.ar,{workTitle:"أرشيف التصاميم",aboutTitle:"محمد وراء التصميم",years:"سنوات خبرة",projects:"مشروعًا",designs:"تصميم",media:"الإعلام",travel:"الضيافة",beauty:"الجمال",featured:"حملات مختارة",moreArt:"عرض تصاميم أكثر",complete:"عرض التصميم النهائي",background:"الخلفية",colour:"اللون",object:"العنصر",type:"النص",scrollCue:"مرّر لترى مراحل التصميم",focusTitle:"لؤلؤ ووردي"});
+const highlights=[50,59,43,38], premiere=3;
+const pieces = new Map();
+for(const set of sets) set.pics.forEach((id,index)=>pieces.set(id,{id,set,index}));
+let visibleLimit=16;
+function viewArt(id){const p=pieces.get(id);active=p.set;slide=p.index;renderSlide();$("viewer").showModal();$("close").focus();}
+function posterTile(id,featured=false){
+  const p=pieces.get(id), languageIndex=language==="en"?0:1;
+  const card=makeButton("",()=>viewArt(id));
+  card.className=featured?"art-tile featured-tile":"art-tile";
+  card.setAttribute("aria-haspopup","dialog");card.style.setProperty("--mat",p.set.color);
+  const mount=document.createElement("span"); mount.className="art-mount";
+  const im=new Image();im.src=artwork(id);im.alt=p.set.alts[p.index][languageIndex];im.loading="lazy";im.decoding="async";im.width=800;im.height=1000;
+  const shine=document.createElement("i");shine.className="sheet-glint";shine.setAttribute("aria-hidden","true");mount.append(im,shine);
+  const caption=document.createElement("span");caption.className="glass-caption";
+  const label=document.createElement("span");label.className="piece-label";
+  const sector=document.createElement("small");sector.textContent=p.set.sub[languageIndex];
+  const title=document.createElement("strong");title.textContent=featured?p.set[language]:p.set.alts[p.index][languageIndex];
+  const icon=document.createElement("i");icon.textContent="+";icon.setAttribute("aria-hidden","true");label.append(sector,title);caption.append(label,icon);
+  card.append(mount,caption);return card;
+}
+function renderProjects(){
+  tileObserver.disconnect();
+  const list=sets.filter(s=>filter==="all"||s.group===filter);
+  const perCollection=list.map(set=>set.pics.filter(id=>filter!=="all"||(!highlights.includes(id)&&id!==premiere)));
+  const ordered=[];
+  for(let i=0;i<Math.max(...perCollection.map(ids=>ids.length));i++) for(const ids of perCollection) if(i<ids.length)ordered.push(ids[i]);
+  const grid=$("projects");grid.replaceChildren(...ordered.slice(0,visibleLimit).map(id=>posterTile(id)));
+  $("work-count").textContent=language==="ar"?ordered.length+" تصميمًا":ordered.length+" posters";
+  const more=$("more-art");more.hidden=visibleLimit>=ordered.length;more.textContent=words().moreArt;
+  more.onclick=()=>{const firstNew=visibleLimit;visibleLimit+=16;renderProjects();grid.children[firstNew]?.focus({preventScroll:true});};
+  $("featured-grid").replaceChildren(...highlights.map(id=>posterTile(id,true)));
+  document.querySelector(".finish-preview").onclick=()=>viewArt(premiere);
+  document.querySelectorAll("[data-open-art]").forEach(x=>{const p=pieces.get(Number(x.dataset.openArt));x.setAttribute("aria-label",p.set.alts[p.index][language==="en"?0:1]);x.onclick=()=>viewArt(p.id);});
+  document.querySelectorAll(".art-tile").forEach(card=>tileObserver.observe(card));
+}
+const tileObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){entry.target.classList.add("seen");tileObserver.unobserve(entry.target);}
+},{threshold:.15});
 function renderFilters(){
   $("filters").replaceChildren();
-  for(const key of ["all","health","property","services"]){
+  for(const key of ["all","health","beauty","property","media","travel"]){
     const b=makeButton(words()[key],()=>{
-      filter=key; for(const child of $("filters").children)child.setAttribute("aria-pressed",String(child===b));renderProjects();
+      filter=key;visibleLimit=16; for(const child of $("filters").children)child.setAttribute("aria-pressed",String(child===b));renderProjects();
     });
     b.setAttribute("aria-pressed",String(key===filter));$("filters").append(b);
   }
