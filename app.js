@@ -16,10 +16,6 @@ const words = () => copy[language];
 const artwork = id => "assets/art-" + String(id).padStart(2,"0") + ".webp";
 let language = "en", filter = "all", active = null, slide = 0, touch = null;
 try { if (localStorage.getItem("portfolio-language") === "ar") language = "ar"; } catch {}
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const shine = new IntersectionObserver(entries => {
-  for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add("glisten"); shine.unobserve(entry.target); }
-}, {threshold:.35});
 function makeButton(text, action) {
   const b = document.createElement("button"); b.type="button"; b.textContent=text; b.addEventListener("click",action); return b;
 }
@@ -30,45 +26,225 @@ for (const [collection,id,en,ar] of extraArt) {
 }
 sets[1].group="media"; sets[4].group="travel"; sets[6].group="beauty";
 sets[0].sub=["Clinic campaigns","حملات العيادات"];
-Object.assign(copy.en,{workTitle:"Poster archive",aboutTitle:"Meet Mohamed",years:"Years of experience",designs:"Designs delivered",media:"Media",travel:"Hospitality",beauty:"Beauty",featured:"Featured campaigns",moreArt:"Show more designs",complete:"View finished poster",background:"Canvas",colour:"Colour",object:"Pen tool",type:"Type",scrollCue:"Scroll to build the poster",focusTitle:"Pearl & blush"});
-Object.assign(copy.ar,{workTitle:"أرشيف التصاميم",aboutTitle:"محمد وراء التصميم",years:"سنوات خبرة",projects:"مشروعًا",designs:"تصميم",media:"الإعلام",travel:"الضيافة",beauty:"الجمال",featured:"حملات مختارة",moreArt:"عرض تصاميم أكثر",complete:"عرض التصميم النهائي",background:"الخلفية",colour:"اللون",object:"القلم",type:"الكتابة",scrollCue:"مرّر لترى مراحل التصميم",focusTitle:"لؤلؤ ووردي"});
-const highlights=[50,59,43,38], premiere=3;
-const pieces = new Map();
-for(const set of sets) set.pics.forEach((id,index)=>pieces.set(id,{id,set,index}));
-let visibleLimit=16;
-function viewArt(id){const p=pieces.get(id);active=p.set;slide=p.index;renderSlide();$("viewer").showModal();$("close").focus();}
+Object.assign(copy.en,{
+  workTitle:"Poster archive", aboutTitle:"Meet Mohamed",years:"Years of experience",designs:"Designs",media:"Media",travel:"Hospitality",beauty:"Beauty",
+  featured:"Featured campaigns",moreArt:"More designs",complete:"Full poster",background:"Canvas",colour:"Colour",object:"Subject",type:"Type",scrollCue:"Scroll to create",focusTitle:"Pearl & blush",
+  processNav:"Process",watch:"Watch the process",shuffle:"Shuffle",social:"In the feed",samples:"Social mockups · Simulated likes",likes:"likes",likeAction:"Like this mockup",layers:"Layers",making:"Design in motion",
+  lead:"I create visual campaigns for brands and creative teams."
+});
+Object.assign(copy.ar,{
+  workTitle:"أرشيف التصاميم",aboutTitle:"عن المصمّم",years:"سنوات خبرة",projects:"مشروعًا",designs:"تصميم",media:"الإعلام",travel:"الضيافة",beauty:"الجمال",
+  featured:"حملات مختارة",moreArt:"تصاميم أكثر",complete:"التصميم كاملًا",background:"الخلفية",colour:"الألوان",object:"العنصر",type:"الكتابة",scrollCue:"مرّر لتبني التصميم",focusTitle:"لؤلؤ ووردي",
+  processNav:"المراحل",watch:"شاهد مراحل التصميم",shuffle:"تغيير",social:"على السوشيال",samples:"نماذج عرض بإعجابات افتراضية",likes:"إعجابًا",likeAction:"أعجبني هذا النموذج",layers:"الطبقات",making:"من الفكرة للتصميم",
+  lead:"أصمّم حملات بصرية للعلامات التجارية والفرق الإبداعية."
+});
+const premiere=3, pieces=new Map();
+for(const set of sets)set.pics.forEach((id,index)=>pieces.set(id,{id,set,index}));
+const shuffle=list=>{
+  const out=[...list];
+  for(let i=out.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]];
+  }
+  return out;
+};
+// Choose one image per sector, avoiding the previous selection even on reload.
+function pickHighlights(previous){
+  if(!previous){
+    try{previous=JSON.parse(localStorage.getItem("mo-last-campaigns"));}catch{}
+  }
+  if(!Array.isArray(previous))previous=[];
+  if(previous.length!==4)previous=[];
+  const sectors=shuffle(new Set(sets.map(s=>s.group))).slice(0,4);
+  const ids=sectors.map(group=>shuffle(sets.filter(s=>s.group===group)
+    .flatMap(s=>s.pics).filter(id=>id!==premiere&&!previous.includes(id)))[0]);
+  try{localStorage.setItem("mo-last-campaigns",JSON.stringify(ids));}catch{}
+  return ids;
+}
+let highlights=pickHighlights(),visibleLimit=16;
+function viewArt(id){
+  const p=pieces.get(id);active=p.set;slide=p.index;renderSlide();
+  $("viewer").showModal();$("close").focus();
+}
 function posterTile(id,featured=false){
-  const p=pieces.get(id), languageIndex=language==="en"?0:1;
+  const p=pieces.get(id), locale=language==="en"?0:1;
   const card=makeButton("",()=>viewArt(id));
   card.className=featured?"art-tile featured-tile":"art-tile";
-  card.setAttribute("aria-haspopup","dialog");card.style.setProperty("--mat",p.set.color);
-  const mount=document.createElement("span"); mount.className="art-mount";
-  const im=new Image();im.src=artwork(id);im.alt=p.set.alts[p.index][languageIndex];im.loading="lazy";im.decoding="async";im.width=800;im.height=1000;
-  const shine=document.createElement("i");shine.className="sheet-glint";shine.setAttribute("aria-hidden","true");mount.append(im,shine);
-  const caption=document.createElement("span");caption.className="glass-caption";
-  const label=document.createElement("span");label.className="piece-label";
-  const sector=document.createElement("small");sector.textContent=p.set.sub[languageIndex];
-  const title=document.createElement("strong");title.textContent=featured?p.set[language]:p.set.alts[p.index][languageIndex];
-  const icon=document.createElement("i");icon.textContent="+";icon.setAttribute("aria-hidden","true");label.append(sector,title);caption.append(label,icon);
-  card.append(mount,caption);return card;
+  card.setAttribute("aria-haspopup","dialog");
+  card.setAttribute("aria-label",p.set.sub[locale]+" · "+p.set.alts[p.index][locale]);
+  card.style.setProperty("--mat",p.set.color);
+  const im=new Image();im.alt=p.set.alts[p.index][locale];im.loading=featured?"eager":"lazy";
+  im.decoding="async";im.width=800;im.height=1000;im.src=artwork(id);
+  const cue=document.createElement("i");cue.className="open-cue";cue.setAttribute("aria-hidden","true");
+  cue.innerHTML='<svg viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg>';
+  card.append(im,cue);tileObserver.observe(card);
+  return card;
+}
+const tileObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){
+    entry.target.classList.add("seen");tileObserver.unobserve(entry.target);
+  }
+},{threshold:.08});
+function renderFeatured(){
+  $("featured-grid").replaceChildren(...highlights.map(id=>posterTile(id,true)));
 }
 function renderProjects(){
-  tileObserver.disconnect();
   const list=sets.filter(s=>filter==="all"||s.group===filter);
   const perCollection=list.map(set=>set.pics.filter(id=>filter!=="all"||(!highlights.includes(id)&&id!==premiere)));
   const ordered=[];
-  for(let i=0;i<Math.max(...perCollection.map(ids=>ids.length));i++) for(const ids of perCollection) if(i<ids.length)ordered.push(ids[i]);
-  const grid=$("projects");grid.replaceChildren(...ordered.slice(0,visibleLimit).map(id=>posterTile(id)));
+  for(let i=0;i<Math.max(...perCollection.map(ids=>ids.length));i++)for(const ids of perCollection)if(i<ids.length)ordered.push(ids[i]);
+  const grid=$("projects");
+  for(const old of grid.children)tileObserver.unobserve(old);
+  grid.replaceChildren(...ordered.slice(0,visibleLimit).map(id=>posterTile(id)));
   $("work-count").textContent=language==="ar"?ordered.length+" تصميمًا":ordered.length+" posters";
-  const more=$("more-art");more.hidden=visibleLimit>=ordered.length;more.textContent=words().moreArt;
-  more.onclick=()=>{const firstNew=visibleLimit;visibleLimit+=16;renderProjects();grid.children[firstNew]?.focus({preventScroll:true});};
-  $("featured-grid").replaceChildren(...highlights.map(id=>posterTile(id,true)));
-  document.querySelector(".finish-preview").onclick=()=>viewArt(premiere);
-  document.querySelectorAll(".art-tile").forEach(card=>tileObserver.observe(card));
+  const more=$("more-art");more.hidden=visibleLimit>=ordered.length;
+  more.onclick=()=>{
+    const first=visibleLimit;visibleLimit+=16;
+    grid.append(...ordered.slice(first,visibleLimit).map(id=>posterTile(id)));
+    more.hidden=visibleLimit>=ordered.length;grid.children[first]?.focus({preventScroll:true});
+  };
 }
-const tileObserver=new IntersectionObserver(entries=>{
-  for(const entry of entries)if(entry.isIntersecting){entry.target.classList.add("seen");tileObserver.unobserve(entry.target);}
-},{threshold:.15});
+document.querySelector(".finish-preview").onclick=()=>viewArt(premiere);
+$("refresh-art").onclick=()=>{
+  tileObserver.disconnect();highlights=pickHighlights(highlights);
+  renderFeatured();renderProjects();resetFeed();
+};
+for(const grid of [$("featured-grid"),$("projects")]){
+  grid.addEventListener("pointermove",e=>{
+    const card=e.target.closest(".art-tile");
+    if(!card||e.pointerType==="touch"||!fullMotion())return;
+    const r=card.getBoundingClientRect();
+    card.style.setProperty("--mx",Math.min(r.width-25,Math.max(25,e.clientX-r.left))+"px");
+    card.style.setProperty("--my",Math.min(r.height-25,Math.max(25,e.clientY-r.top))+"px");
+  });
+}
+
+const fullMotion=()=>document.documentElement.classList.contains("studio-motion-on");
+const paused=()=>document.documentElement.classList.contains("studio-paused");
+const feed=document.querySelector(".feed-posts"),social=$("social");
+
+let mockIds=[],centerPost=1,feedVisible=false;
+const liked=new Set();
+const posts=Array.from({length:3},(_,i)=>{
+  const article=document.createElement("article");article.className="mock";
+  article.innerHTML=`
+    <div class="mock-head"><b>MM</b><strong>Mohamed Mohsen</strong><i>•••</i></div>
+    <button type="button" class="mock-art" aria-haspopup="dialog"><img alt="" width="800" height="1000" loading="lazy"></button>
+    <div class="mock-actions">
+      <button class="mock-heart" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#heart-mark"/></svg></button>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 18a9.5 9.5 0 1 0-4 3l6 1Z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20l-9 18-3-10Zm8 8L22 3"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-7-5-7 5Z"/></svg>
+    </div>
+    <div class="likes"><bdi dir="ltr">0</bdi> <span></span></div>`;
+  const find=sel=>article.querySelector(sel);
+  const post={article,image:find("img"),heart:find(".mock-heart"),counter:find("bdi"),label:find(".likes span"),amount:0};
+  find(".mock-art").onclick=()=>viewArt(mockIds[i]);
+  post.heart.onclick=()=>{
+    const id=mockIds[i];
+    if(liked.has(id))liked.delete(id);else liked.add(id);
+    updateLikes(post,i);
+    if(fullMotion()&&liked.has(id))post.heart.animate([{transform:"scale(1)"},{transform:"scale(1.4)"},{transform:"scale(1)"}],{duration:320});
+  };
+  feed.append(article);return post;
+});
+function updateLikes(post,i){
+  const on=liked.has(mockIds[i]);post.heart.setAttribute("aria-pressed",String(on));
+  post.counter.textContent=(post.amount+Number(on)).toLocaleString("en-US");
+}
+function positionFeed(offset=0){
+  centerPost=(centerPost+offset+3)%3;
+  posts.forEach(({article},i)=>article.dataset.slot=["center","right","left"][(i-centerPost+3)%3]);
+}
+function localizeFeed(){
+  $("refresh-art").setAttribute("aria-label",words().shuffle);
+  $("social-prev").setAttribute("aria-label",language==="ar"?"المنشور السابق":"Previous post");
+  $("social-next").setAttribute("aria-label",language==="ar"?"المنشور التالي":"Next post");
+  posts.forEach((post,i)=>{
+    const item=pieces.get(mockIds[i]);
+    post.image.alt=item.set.alts[item.index][language==="en"?0:1];
+    post.label.textContent=words().likes;
+    post.heart.setAttribute("aria-label",words().likeAction);
+  });
+}
+$("social-prev").onclick=()=>positionFeed(language==="ar"?1:-1);
+$("social-next").onclick=()=>positionFeed(language==="ar"?-1:1);
+let finger=null;
+feed.addEventListener("touchstart",e=>{finger=e.touches[0];},{passive:true});
+feed.addEventListener("touchend",e=>{
+  if(!finger)return;const dx=e.changedTouches[0].clientX-finger.clientX,dy=e.changedTouches[0].clientY-finger.clientY;
+  if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy))positionFeed(dx<0?1:-1);
+  finger=null;
+},{passive:true});
+function resetFeed(){
+  const options=shuffle(sets);
+  mockIds=options.slice(0,3).map(set=>shuffle(set.pics.filter(id=>!highlights.includes(id)&&id!==premiere))[0]);
+  posts.forEach((post,i)=>{
+    post.image.src=artwork(mockIds[i]);post.amount=0;updateLikes(post,i);
+  });
+  localizeFeed();positionFeed();
+  if(feedVisible)runLikes();else social.classList.remove("counting");
+}
+// These counters are local to the mockups, with no social account connection.
+const numbers=[...document.querySelectorAll(".metric b")], values=[3,55,1000];
+let statsVisible=false,statFrame=0,likeFrame=0;
+function runStats(){
+  cancelAnimationFrame(statFrame);
+  const start=performance.now(),duration=paused()?0:fullMotion()?1670:550;
+  function tick(now){
+    const t=duration?Math.min(1,Math.max(0,(now-start)/duration)):1;
+    numbers.forEach((el,i)=>{
+      const f=Math.min(1,t*(1.26-i*.13));
+      const n=i===0?Math.min(3,1+Math.floor(3*f)):Math.round(values[i]*(1-(1-f)**3));
+      el.textContent=n.toLocaleString("en-US");
+    });
+    if(t<1)statFrame=requestAnimationFrame(tick);
+  }
+  tick(start);
+}
+function runLikes(){
+  cancelAnimationFrame(likeFrame);
+  const start=performance.now(),duration=paused()?0:fullMotion()?2450:720;
+  social.classList.toggle("counting",!paused());
+  function tick(now){
+    let done=true;
+    posts.forEach((post,i)=>{
+      const t=duration?Math.min(1,Math.max(0,(now-start-(i===centerPost?0:duration*.1))/duration)):1;
+      if(t<1)done=false;
+      post.amount=Math.round((1240+mockIds[i]*43)*(1-(1-t)**2));
+      updateLikes(post,i);
+    });
+    if(!done)likeFrame=requestAnimationFrame(tick);
+  }
+  tick(start);
+}
+const band=document.querySelector(".stat-band");
+const reveal=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+    const visible=entry.isIntersecting&&entry.intersectionRatio>=.18;
+    if(entry.target===band){
+      if(visible&&!statsVisible)runStats();
+      statsVisible=visible;band.classList.toggle("is-here",visible);
+      if(!visible){
+        cancelAnimationFrame(statFrame);
+        numbers.forEach((el,i)=>el.textContent=values[i].toLocaleString("en-US"));
+      }
+    }else{
+      if(visible&&!feedVisible)runLikes();
+      feedVisible=visible;
+      if(!visible){
+        cancelAnimationFrame(likeFrame);social.classList.remove("counting");
+        posts.forEach((post,i)=>{post.amount=1240+mockIds[i]*43;updateLikes(post,i);});
+      }
+    }
+  }
+},{threshold:[0,.18]});
+resetFeed();reveal.observe(band);
+const likeLine=document.createElement("i");likeLine.className="like-line";likeLine.setAttribute("aria-hidden","true");
+feed.append(likeLine);reveal.observe(likeLine);
+document.addEventListener("motionchange",()=>{
+  if(statsVisible)runStats();
+  if(feedVisible)runLikes();
+});
 function renderFilters(){
   $("filters").replaceChildren();
   for(const key of ["all","health","beauty","property","media","travel"]){
@@ -84,7 +260,6 @@ function renderSlide(){
   $("large-art").alt=active.alts[slide][locale];$("large-art").src=artwork(active.pics[slide]);
   $("position").textContent=(slide+1)+" / "+active.pics.length;
 }
-function openGallery(set){active=set;slide=0;renderSlide();$("viewer").showModal();$("close").focus();}
 function moveSlide(offset){slide=(slide+offset+active.pics.length)%active.pics.length;renderSlide();}
 $("prev").onclick=()=>moveSlide(-1);$("next").onclick=()=>moveSlide(1);$("close").onclick=()=>$("viewer").close();
 $("viewer").addEventListener("click",event=>{if(event.target===$("viewer"))$("viewer").close();});
@@ -101,7 +276,7 @@ function setLanguage(){
   $("prev").textContent=words().prev;$("next").textContent=words().next;$("close").setAttribute("aria-label",words().close);
   $("filters").setAttribute("aria-label",words().filter);document.querySelector(".photo img").alt=words().name;
   $("whatsapp").href="https://wa.me/201097213809?text="+encodeURIComponent(words().note);
-  renderFilters();renderProjects();
+  tileObserver.disconnect();renderFilters();renderFeatured();renderProjects();localizeFeed();
 }
 $("language").onclick=()=>{language=language==="en"?"ar":"en";try{localStorage.setItem("portfolio-language",language);}catch{}setLanguage();};
 setLanguage();

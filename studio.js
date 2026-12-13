@@ -12,13 +12,17 @@
 
   function syncMotion() {
     const arabic = document.documentElement.lang === "ar";
-    const enabled = running();
-    document.documentElement.classList.toggle("studio-paused", !enabled);
+    const enabled = running(), paused = preference === "paused";
+    const mode=enabled?"full":paused?"paused":"light";
+    const changed=document.documentElement.dataset.motion!==mode;
+    document.documentElement.dataset.motion=mode;
+    document.documentElement.classList.toggle("studio-paused", paused);
     document.documentElement.classList.toggle("studio-motion-on", enabled);
     button.dataset.action = enabled ? "pause" : "play";
     button.setAttribute("aria-label", arabic ? (enabled ? "إيقاف الحركة" : "تشغيل الحركة") : (enabled ? "Pause motion" : "Play motion"));
-    button.title = button.getAttribute("aria-label");
-    button.querySelector("span").textContent = button.title;
+    button.title=mode==="light"?(arabic?"الحركة المخففة حسب إعداد الجهاز. اضغط للحركة الكاملة":"Reduced motion on this device. Enable full motion"):button.getAttribute("aria-label");
+    button.querySelector("span").textContent = enabled ? (arabic?"إيقاف":"Pause") : (arabic?"تشغيل الحركة":"Play motion");
+    if(changed)document.dispatchEvent(new Event("motionchange"));
     button.querySelector("use").setAttribute("href", enabled ? "#pause-symbol" : "#play-symbol");
     repaint();
   }

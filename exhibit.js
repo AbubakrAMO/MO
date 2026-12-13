@@ -7,14 +7,21 @@
   const inks=[...scene.querySelectorAll(".ink-set i")], mouse=get(".art-cursor");
   const trace=get(".pen-trace"), path=get(".outline"), length=path.getTotalLength();
   const bounds=get(".transform-box"), caret=get(".caret"), player=get(".play-build");
-  const limits=[0,.14,.33,.62,.88,1], stops=[.105,.252,.506,.826,1];
+  const limits=[0,.155,.36,.65,.885,1], stops=[.103,.28,.53,.823,1];
   const clamp=n=>Math.min(1,Math.max(0,n)), part=(p,a,b)=>clamp((p-a)/(b-a));
   const ease=t=>t*t*(3-2*t);
   const lerp=(a,b,t)=>a+(b-a)*t;
   const percent=n=>(n*100).toFixed(3)+"%";
   const prop=(name,value)=>sheet.style.setProperty("--"+name,value);
   let start=0,run=1,frame=0,active=-1,prev=-1,buttons=[],samples=[];
-  let playing=false,playFrame=0,lastTarget=0;
+  let playing=false,playFrame=0,lastTarget=0,width=1,height=1,aim=0,stamp=0;
+  const motion=()=>root.classList.contains("studio-motion-on");
+  const layers=[...scene.querySelectorAll("[data-layer]")],slider=get("#scrub");
+  const tag=get(".ink-panel b"),typing=get(".type-box"),typed=get(".type-box span");
+  const clock=get(".timecode"),tangent=get(".tangent"),size=get(".canvas-box b");
+  const duration=15000;
+  const labels=["ابتسامة مشرقة","تعبر عن جاذبيتك"];
+  const ink=["#F9DDCA","#ECACB6","#AE535E","#233E87","#071847"];
   const knots=Array.from({length:17},(_,i)=>{
     const p=path.getPointAtLength(i*length/17), node=document.createElementNS("http://www.w3.org/2000/svg","rect");
     node.setAttribute("x",p.x-4);node.setAttribute("y",p.y-4);
@@ -42,83 +49,124 @@
       const b=el.getBoundingClientRect();
       return [(b.left+b.width/2-r.left)/r.width,(b.top+b.height/2-r.top)/r.height];
     };
-    buttons=tools.map(center);samples=inks.map(center);
+    width=r.width;height=r.height;buttons=tools.map(center);samples=inks.map(center);
     prev=-1;schedule();
   }
   function playLabel(){
-    const ar=root.lang==="ar";
-    const labels=ar?["تشغيل","إيقاف","إعادة"]:["Play","Pause","Replay"];
-    player.querySelector("span").textContent=labels[playing?1:prev>=.99?2:0];
+    const ar=root.lang==="ar", names=ar?["تشغيل","إيقاف","إعادة"]:["Play","Pause","Replay"];
+    player.querySelector("span").textContent=names[playing?1:prev>=.99?2:0];
     player.querySelector("use").setAttribute("href",playing?"#pause-symbol":"#play-symbol");
     player.setAttribute("aria-pressed",String(playing));
   }
-  // End points of the connected letters and elongations of the original
-  // Arabic lettering, measured in the source poster's 1080 px coordinate space.
-  const heading=[824,785,764,742,718,689,650,604,565,526,493,465,427,403,368,328,297,266];
-  const subline=[824,794,767,743,711,678,651,612,572,548,512,486,461,427,390,350,313,265];
-  const letter=(range,t)=>range[Math.floor(t*(range.length-1)+.0001)]/1080;
+  // The curve uses the same 560 × 700 coordinate space as the artwork.
+  function drawPath(draw){
+    const used=length*draw;
+    path.style.strokeDashoffset=length-used;
+    knots.forEach((el,i)=>el.style.opacity=i/knots.length<=draw?1:0);
+    const pt=path.getPointAtLength(used), a=path.getPointAtLength(Math.max(0,used-3)),b=path.getPointAtLength(Math.min(length,used+3));
+    tangent.setAttribute("transform","translate("+pt.x+" "+pt.y+") rotate("+Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI+")");
+  }
+  function typeset(p){
+    const row=p>=.784?1:0, line=labels[row];
+    const amount=row?part(p,.79,.866):part(p,.682,.762);
+    const on=p>=.675&&p<.88;
+    typing.style.display=on?"flex":"none";
+    if(on){
+      typing.style.top=row?"84%":"75.7%";
+      typing.style.fontSize=row?"4.65cqw":"6.3cqw";
+      typing.style.color=row?"#0a1c52":"#593305";
+      const next=line.slice(0,Math.round(line.length*amount));
+      if(typed.textContent!==next)typed.textContent=next;
+    }
+    prop("head",p>=.784?"23%":"77%");
+    prop("sub",p>=.88?"23%":"77%");
+  }
+  function cursor(p,draw,drag){
+    // Curved approaches and short holds separate tool changes from clicks.
+    const keys=[
+      [0,[.60,.67]],[.023,buttons[0]],[.042,[.05,.04]],[.05,[.05,.04]],
+      [.129,[.95,.96]],[.162,buttons[1]],[.17,buttons[1]],
+      [.205,samples[1]],[.214,samples[1]],[.245,[.16,.102]],[.269,[.30,.155]],
+      [.29,[.28,.65]],[.315,[.70,.28]],[.344,[.86,.59]],
+      [.37,buttons[2]],[.382,buttons[2]],[.408,origin],[.556,origin],
+      [.58,[.725,.678]],[.616,[.794,.737]],[.638,[.51,.083]],
+      [.66,buttons[3]],[.676,[.74,.795]],[.877,[.25,.874]],[.908,buttons[4]],
+      [.917,buttons[4]],[.951,[.468,.51]],[1,[.89,.91]]
+    ];
+    const end=keys.findIndex(([time],i)=>i>0&&time>=p);
+    const [a,from]=keys[end-1],[b,to]=keys[end],t=ease(part(p,a,b));
+    let x=lerp(from[0],to[0],t),y=lerp(from[1],to[1],t);
+    const arc=Math.sin(t*Math.PI)*.085;
+    y-=arc*(to[0]-from[0]);x+=arc*(to[1]-from[1]);
+    if(p>=.05&&p<=.129){x=.05+.90*drag;y=.04+.92*drag;}
+    if(p>=.245&&p<=.269){x=.16+.14*t;y=.102+.053*t;}
+    if(draw>0&&draw<1)[x,y]=along(draw);
+    prop("bx",percent(x));prop("by",percent(y));
+    const pen=p>.391&&p<.567,brush=p>.277&&p<.353;
+    mouse.classList.toggle("drawing",pen);mouse.classList.toggle("brushing",brush);
+    mouse.style.opacity=(1-part(p,.672,.68)+part(p,.88,.894))*(1-part(p,.957,.99));
+    const clicks=[.023,.05,.129,.162,.205,.269,.37,.408,.556,.58,.66,.908,.951];
+    const ripple=clamp((p-clicks.findLast(n=>p>=n))/.019)||0;
+    const press=1-.19*Math.sin(ripple*Math.PI);
+    const angle=pen?-10:brush?0:(to[0]-from[0])*Math.sin(t*Math.PI)*9;
+    mouse.style.transform="translate3d("+x*width+"px,"+y*height+"px,0) rotate("+angle+"deg) scale("+press+")";
+    mouse.style.setProperty("--ring",ripple*1.65);
+    mouse.style.setProperty("--ripple",ripple?1-ripple:0);
+    mouse.style.setProperty("--tag",!pen&&!brush&&x<.72&&(p<.046||p>.609&&p<.66)?1:0);
+  }
   function render(p){
     const segment=(a,b)=>part(p,a,b);
-    const current=limits.findLastIndex(n=>n<=p && n<1);
+    const current=limits.findLastIndex(n=>n<=p&&n<1);
     if(current!==active){
       active=current;
       steps.forEach((el,i)=>{
         for(const item of [el,tools[i]])item.setAttribute("aria-pressed",String(i===active));
+        const layer=layers[4-i];layer.classList.toggle("done",i<active);layer.classList.toggle("current",i===active);
       });
     }
-    steps.forEach((el,i)=>el.style.setProperty("--filled",Math.max(i===current ? .08 : 0,segment(limits[i],limits[i+1]))));
-    const colour=segment(.205,.34), draw=segment(.388,.532), placed=ease(segment(.465,.562));
-    prop("paper",.66+.34*segment(.045,.14));
-    prop("saturation",.12+.88*colour);
-    prop("wash",Math.sin(Math.PI*colour)*.76);
-    prop("object",.14*segment(.372,.402)+.86*placed);
-    prop("drift",percent((1-placed)*.025));prop("scale",.96+.04*placed);
-    prop("logo",segment(.577,.62));prop("glow",Math.sin(Math.PI*segment(.90,.981)));
-    prop("footer",segment(.919,.961));prop("finish",segment(.958,.989));
-    trace.style.opacity=segment(.373,.39)*(1-segment(.536,.565));
-    path.style.strokeDashoffset=length*(1-draw);
-    knots.forEach((el,i)=>el.style.opacity=i/knots.length<=draw?1:0);
-    bounds.style.opacity=segment(.541,.559)*(1-segment(.594,.615));
-    const h=letter(heading,segment(.685,.765)), sub=letter(subline,segment(.785,.866));
-    prop("head",percent(h));prop("sub",percent(sub));
-    const typing=p>=.674 && p<.88, rowTwo=p>=.776;
-    caret.style.display=typing?"block":"none";
-    if(typing){
-      caret.style.left=percent(rowTwo?sub:h);
-      caret.style.top=rowTwo?"84.5%":"76.2%";caret.style.height=rowTwo?"4.2%":"6%";
-    }
-
-    // Move the cursor in sheet-relative coordinates, including the two
-    // outside rails. The pen tip follows the same SVG path as the ink.
-    const keys=[
-      [0,[.24,.56]],[.036,buttons[0]],[.05,buttons[0]],[.115,[.80,.20]],
-      [.15,buttons[1]],[.16,buttons[1]],[.202,samples[1]],[.218,samples[1]],
-      [.25,samples[2]],[.262,samples[2]],[.302,[.43,.51]],
-      [.342,buttons[2]],[.354,buttons[2]],[.388,origin],[.532,origin],
-      [.57,[.794,.737]],[.585,[.794,.737]],[.616,[.51,.085]],
-      [.643,buttons[3]],[.65,buttons[3]],[.677,[.766,.792]],
-      [.878,[.244,.873]],[.902,buttons[4]],[.91,buttons[4]],[.944,[.467,.51]],[1,[.91,.93]]
-    ];
-    const end=keys.findIndex(([time],i)=>i>0 && time>=p);
-    const [a,from]=keys[end-1],[b,to]=keys[end], t=ease(segment(a,b));
-    const [x,y]=draw>0&&draw<1?along(draw):from.map((n,i)=>lerp(n,to[i],t));
-    mouse.style.left=percent(x);mouse.style.top=percent(y);
-    mouse.classList.toggle("drawing",p>.369&&p<.547);
-    mouse.style.opacity=(1-segment(.666,.68)+segment(.873,.886))*(1-segment(.95,.985));
-    const clicks=[.036,.15,.202,.25,.342,.57,.643,.902,.944];
-    const ripple=clamp((p-clicks.findLast(n=>p>=n))/.024)||0;
-    mouse.style.setProperty("--ring",ripple*1.6);
-    mouse.style.setProperty("--ripple",ripple?1-ripple:0);
-    inks.forEach((el,i)=>el.classList.toggle("selected",i===(p<.202?-1:p<.25?1:p<.39?2:p<.62?3:p<.88?4:-1)));
+    const drag=ease(segment(.05,.129)),mix=ease(segment(.246,.269)),draw=segment(.408,.556);
+    const placed=ease(segment(.565,.619)),colour=segment(.21,.352);
+    const pick=p<.205?0:p<.26?1:p<.39?2:p<.65?3:4;
+    inks.forEach((el,i)=>el.classList.toggle("selected",i===pick));
+    tag.textContent=ink[pick];prop("sample",ink[pick]);
+    prop("cx",percent(.23+.46*mix));prop("cy",percent(.37+.35*mix));
+    prop("picker",segment(.212,.231)*(1-segment(.31,.345)));
+    prop("cw",percent(.9*drag));prop("ch",percent(.92*drag));
+    prop("drag",segment(.045,.063)*(1-segment(.128,.148)));
+    size.textContent=Math.round(1080*drag)+" × "+Math.round(1350*drag);
+    prop("guides",segment(.085,.129)*(1-segment(.17,.21))*.8);
+    prop("paper",.28+.72*ease(segment(.09,.17)));
+    prop("saturation",.05+.95*colour);
+    prop("wash",Math.sin(Math.PI*colour)*.82);
+    pin.style.setProperty("--blush",.12+.4*colour);
+    prop("object",.13*segment(.389,.42)+.45*ease(segment(.42,.557))+.42*placed);
+    prop("drift","0%");
+    const resize=1-.16*Math.sin(Math.PI*segment(.56,.62));
+    prop("scale",resize);
+    bounds.style.transform="scale("+resize+")";
+    prop("logo",segment(.621,.65));prop("glow",Math.sin(Math.PI*segment(.925,.981)));
+    prop("footer",segment(.896,.939));prop("finish",Math.max(1-segment(.006,.04),segment(.95,.986)));
+    trace.style.opacity=segment(.395,.416)*(1-segment(.551,.57));
+    if(p>=.395&&p<.57)drawPath(draw);
+    bounds.style.opacity=segment(.553,.57)*(1-segment(.622,.645));
+    cursor(p,draw,drag);typeset(p);
+    slider.value=Math.round(p*1000);
+    slider.style.setProperty("--track",percent(p));
+    clock.textContent="00:"+String(p>.999?15:Math.floor(p*15)).padStart(2,"0")+" / 00:15";
   }
-  function update(){
+  function update(now){
     frame=0;
     header.classList.toggle("scrolled",scrollY>14);
-    if(playing && Math.abs(scrollY-lastTarget)>3)stop();
-    const p=clamp((scrollY-start)/run);
-    if(prev===p)return;
+    if(playing&&Math.abs(scrollY-lastTarget)>3)stop();
+    aim=clamp((scrollY-start)/run);
+    const smooth=motion()&&!playing&&!slider.matches(":active")&&prev>=0&&scrollY>start-24&&scrollY<start+run+40;
+    const t=smooth?1-Math.exp(-Math.min(50,Math.max(10,now-stamp))/97):1;
+    stamp=now;
+    const p=!smooth||Math.abs(aim-prev)<.0006?aim:lerp(prev,aim,t);
+    if(p===prev)return;
     const changed=prev<0||(prev>=.99)!==(p>=.99);
-    prev=p;render(p);if(changed)playLabel();
+    prev=p;render(clamp(p));if(changed)playLabel();
+    if(p!==aim)schedule();
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(update);}
   function stop(){
@@ -130,6 +178,7 @@
     window.scrollTo({top:lastTarget,behavior:"instant"});
     schedule();
   }
+  // Play is explicit. Wheel, touch, focus changes and the master switch interrupt it.
   player.addEventListener("click",()=>{
     if(playing){stop();return;}
     measure();
@@ -138,12 +187,14 @@
     const epoch=performance.now();
     function advance(now){
       if(!playing)return;
-      const p=clamp(initial+(now-epoch)/13200);seek(p);
+      const p=clamp(initial+(now-epoch)/duration);
+      seek(p);
       if(p>=1){stop();return;}
       playFrame=requestAnimationFrame(advance);
     }
     playFrame=requestAnimationFrame(advance);
   });
+  slider.addEventListener("input",()=>{stop();seek(Number(slider.value)/1000);});
   for(const [i,step] of steps.entries())for(const el of [step,tools[i]]){
     el.addEventListener("click",()=>{stop();measure();seek(stops[i]);});
   }
@@ -163,5 +214,5 @@
   window.addEventListener("scroll",schedule,{passive:true});
   window.addEventListener("resize",measure,{passive:true});
   document.fonts?.ready.then(measure);
-  translate();update();
+  translate();update(performance.now());
 })();
